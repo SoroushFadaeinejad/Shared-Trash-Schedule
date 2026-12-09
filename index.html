@@ -36,6 +36,8 @@
     OneSignalDeferred.push(async function (OneSignal) {
       await OneSignal.init({
         appId: "69ae2d70-cbf3-4d20-9ddc-36471cfb8aa6",
+        serviceWorkerPath: "Shared-Trash-Schedule/OneSignalSDKWorker.js",
+        serviceWorkerParam: { scope: "/Shared-Trash-Schedule/" },
       });
       window.oneSignalReady = OneSignal;
     });
