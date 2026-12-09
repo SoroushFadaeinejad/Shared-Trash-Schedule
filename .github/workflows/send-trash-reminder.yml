@@ -62,6 +62,7 @@ jobs:
               ],
               "headings": {"en": "Trash Day Reminder"},
               "contents": {"en": f"Today is trash day for unit {unit}. Time to take out your bins!"},
+              "url": "https://soroushfadaeinejad.github.io/Shared-Trash-Schedule/index.html",
           }
 
           req = urllib.request.Request(
