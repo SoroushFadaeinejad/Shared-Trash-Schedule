@@ -161,7 +161,58 @@
       font-weight: 700;
       color: var(--brass-dark);
       letter-spacing: 0.02em;
-      line-height: 1;
+      line-height: 1.25;
+    }
+
+    .highlight-next {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+
+    /* Your turn: same plaque, brass turned up so it catches your eye */
+    .plaque.your-turn {
+      border: 2px solid var(--brass-dark);
+      background: linear-gradient(180deg, rgba(169, 130, 76, 0.24), rgba(169, 130, 76, 0.10));
+      box-shadow: 0 12px 26px -12px rgba(138, 107, 61, 0.55);
+    }
+
+    .plaque.your-turn .highlight-label {
+      color: var(--brass-dark);
+      font-weight: 700;
+    }
+
+    .plaque.your-turn .highlight-unit {
+      color: var(--ink);
+      font-size: 20px;
+    }
+
+    .plaque.your-turn .highlight-next {
+      border-top-color: rgba(138, 107, 61, 0.35);
+    }
+
+    .your-turn-bell {
+      display: none;
+      justify-content: center;
+      margin-bottom: 8px;
+    }
+
+    .plaque.your-turn .your-turn-bell {
+      display: flex;
+    }
+
+    .your-turn-bell span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--brass-dark);
+      border-radius: 50%;
+      background: var(--surface);
     }
 
     .selector {
@@ -380,10 +431,17 @@
       </svg>
     </div>
     <h1>Woodward Trash Schedule</h1>
-    <div class="plaque">
-      <div class="highlight-label">Upcoming / Current Duty</div>
+    <div class="plaque" id="duty-plaque">
+      <div class="your-turn-bell" aria-hidden="true"><span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 3.5a6 6 0 0 0-6 6c0 4-1.2 5.5-2 6.5h16c-.8-1-2-2.5-2-6.5a6 6 0 0 0-6-6Z" stroke="var(--brass-dark)" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M9.5 19a2.6 2.6 0 0 0 5 0" stroke="var(--brass-dark)" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </span></div>
+      <div class="highlight-label">Trash Duty</div>
       <div class="highlight-date" id="current-date">Loading...</div>
       <div class="highlight-unit" id="current-unit">--</div>
+      <div class="highlight-next" id="next-duty"></div>
     </div>
   </div>
 
@@ -465,6 +523,31 @@
       });
     }
 
+    function renderCurrentDuty() {
+      const today = new Date();
+      let nextMon = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      let daysUntilMonday = (1 - nextMon.getDay() + 7) % 7;
+      nextMon.setDate(nextMon.getDate() + daysUntilMonday);
+
+      const thenMon = new Date(nextMon);
+      thenMon.setDate(thenMon.getDate() + 7);
+
+      const unit = getUnitForDate(nextMon);
+      const savedUnit = localStorage.getItem("trashUnit");
+      const isYourTurn = savedUnit === unit;
+      const isToday = daysUntilMonday === 0;
+      document.getElementById("duty-plaque").classList.toggle("your-turn", isYourTurn);
+
+      document.getElementById("current-date").textContent =
+        nextMon.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+      document.getElementById("current-unit").textContent = isToday
+        ? (isYourTurn ? "Today is your turn" : "Today: Unit " + unit)
+        : (isYourTurn ? "This Monday is your turn" : "This Monday: Unit " + unit);
+      document.getElementById("next-duty").textContent =
+        "Then " + thenMon.toLocaleDateString("en-US", { month: "short", day: "numeric" }) +
+        " · Unit " + getUnitForDate(thenMon);
+    }
+
     function init() {
       const yearSelect = document.getElementById("year-select");
       const today = new Date();
@@ -507,13 +590,7 @@
       };
       document.getElementById("month-select").onchange = renderSchedule;
 
-      let nextMon = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-      let dayOfWeek = nextMon.getDay();
-      let daysUntilMonday = (1 - dayOfWeek + 7) % 7;
-      nextMon.setDate(nextMon.getDate() + daysUntilMonday);
-
-      document.getElementById("current-date").textContent = nextMon.toLocaleDateString("en-US", { month: "long", day: "numeric" });
-      document.getElementById("current-unit").textContent = getUnitForDate(nextMon);
+      renderCurrentDuty();
 
       renderSchedule();
     }
@@ -712,6 +789,7 @@
             OneSignal.User.addTag("unit", chosenUnit);
             localStorage.setItem("trashUnit", chosenUnit);
             localStorage.setItem("trashNotifyEnabled", "true");
+            renderCurrentDuty();
             settled = true;
             clearTimeout(timeoutId);
             btn.disabled = false;
