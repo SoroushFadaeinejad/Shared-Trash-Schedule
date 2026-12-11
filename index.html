@@ -211,6 +211,11 @@
       letter-spacing: 0.02em;
     }
 
+    li.done,
+    li.done .unit-tag {
+      color: var(--muted);
+    }
+
     .duty-alert-btn {
       width: 100%;
       padding: 13px;
@@ -523,6 +528,8 @@
       const month = parseInt(document.getElementById("month-select").value);
       const list = document.getElementById("schedule-list");
       list.innerHTML = "";
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
       let date = new Date(year, month, 1);
       while (date.getDay() !== 1) {
@@ -534,6 +541,7 @@
         const unit = getUnitForDate(date);
 
         const li = document.createElement("li");
+        if (date < today) li.classList.add("done");
         li.innerHTML = `<span>${dateStr}</span><span class="unit-tag">${unit}</span>`;
         list.appendChild(li);
 
