@@ -5,30 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Woodward Trash Schedule</title>
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Trash Schedule">
-  <meta name="theme-color" content="#F5F4F0">
-
-  <!-- Open Graph Meta Tags for Rich Link Sharing -->
+  <meta name="theme-color" content="#FFF3DF">
   <meta property="og:title" content="Woodward Trash Schedule">
-  <meta property="og:description" content="View upcoming trash pickup duties and schedule rotations.">
+  <meta property="og:description" content="Whose turn is it this Monday? The Woodward Street trash schedule.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="apple-touch-icon.png">
-
-  <!-- Fonts: Playfair Display, Plus Jakarta Sans, IBM Plex Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-
-  <!-- Web App Manifest -->
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="manifest" href="manifest.json">
-
-  <!-- Home Screen Icons -->
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-
-  <!-- OneSignal Push Notifications -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
     window.oneSignalReady = null;
@@ -38,320 +28,71 @@
         appId: "69ae2d70-cbf3-4d20-9ddc-36471cfb8aa6",
         serviceWorkerPath: "Shared-Trash-Schedule/OneSignalSDKWorker.js",
         serviceWorkerParam: { scope: "/Shared-Trash-Schedule/" },
+        // No floating bell in the corner — the reminder button in the app does this job.
+        notifyButton: { enable: false },
       });
       window.oneSignalReady = OneSignal;
     });
   </script>
-
   <style>
-    :root {
-      --bg: #F5F4F0;
-      --surface: #FFFFFF;
-      --ink: #1A2233;
-      --ink-soft: #4B5468;
-      --muted: #7A8194;
-      --brass: #A9824C;
-      --brass-dark: #8A6B3D;
-      --line: #DEDACD;
-      --danger: #A6472A;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    html {
-      height: 100%;
-      background-color: var(--bg);
-      overscroll-behavior-y: none;
-    }
-
-    body {
-      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background-color: var(--bg);
-      margin: 0;
-      min-height: 100%;
-      padding: calc(20px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px)) 20px;
-      color: var(--ink);
-      -webkit-font-smoothing: antialiased;
-      overscroll-behavior-y: none;
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      padding: 28px 24px;
-      max-width: 400px;
-      margin: 0 auto 16px auto;
-      text-align: center;
-      box-shadow: 0 4px 12px rgba(26, 34, 51, 0.03);
-    }
-
-    .brand-icon {
-      margin-bottom: 12px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-
-    .logo-svg {
-      width: 42px;
-      height: 42px;
-      display: block;
-    }
-
-    h1 {
-      font-family: 'Playfair Display', Georgia, serif;
-      font-weight: 600;
-      font-size: 23px;
-      margin: 0 0 18px 0;
-      color: var(--ink);
-      letter-spacing: -0.01em;
-    }
-
-    .highlight-label {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 11px;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.14em;
-      margin-bottom: 6px;
-    }
-
-    .plaque {
-      border: 1px solid var(--brass);
-      border-radius: 4px;
-      padding: 18px 16px 20px 16px;
-      background: linear-gradient(180deg, rgba(169, 130, 76, 0.06), rgba(169, 130, 76, 0.02));
-      position: relative;
-    }
-
-    .plaque::before,
-    .plaque::after {
-      content: "";
-      position: absolute;
-      top: 6px;
-      bottom: 6px;
-      width: 1px;
-      background: var(--line);
-    }
-
-    .plaque::before {
-      left: 6px;
-    }
-
-    .plaque::after {
-      right: 6px;
-    }
-
-    .highlight-date {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--ink-soft);
-      margin-bottom: 6px;
-    }
-
-    .highlight-unit {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--brass-dark);
-      letter-spacing: 0.02em;
-      line-height: 1;
-    }
-
-    .selector {
-      display: flex;
-      justify-content: center;
-      gap: 10px;
-      margin-bottom: 18px;
-    }
-
-    select {
-      padding: 9px 12px;
-      border-radius: 4px;
-      border: 1px solid var(--line);
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 14px;
-      background: var(--surface);
-      color: var(--ink);
-    }
-
-    ul {
-      list-style: none;
-      padding: 0;
-      margin: 0;
-      text-align: left;
-    }
-
-    li {
-      padding: 12px 4px;
-      border-bottom: 1px solid var(--line);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 14px;
-      color: var(--ink-soft);
-    }
-
-    li:last-child {
-      border-bottom: none;
-    }
-
-    .unit-tag {
-      font-family: 'IBM Plex Mono', monospace;
-      font-weight: 500;
-      font-size: 13px;
-      color: var(--brass-dark);
-      letter-spacing: 0.02em;
-    }
-
-    .duty-alert-btn {
-      width: 100%;
-      padding: 12px;
-      border-radius: 4px;
-      border: 1px solid var(--ink);
-      background: var(--ink);
-      color: var(--bg);
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      font-size: 14px;
-      font-weight: 600;
-      letter-spacing: 0.01em;
-      cursor: pointer;
-      margin-top: 8px;
-      transition: opacity 0.15s ease;
-    }
-
-    .duty-alert-btn:hover:not(:disabled) {
-      opacity: 0.85;
-    }
-
-    .duty-alert-btn:disabled {
-      background: var(--muted);
-      border-color: var(--muted);
-      cursor: default;
-    }
-
-    .duty-alert-status {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 10px;
-      line-height: 1.5;
-    }
-
-    .duty-alert-collapsed {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 13px;
-      color: var(--ink-soft);
-    }
-
-    .duty-alert-change-btn {
-      background: none;
-      border: none;
-      color: var(--brass-dark);
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      padding: 4px 6px;
-    }
-
-    .duty-alert-collapsed-actions {
-      display: flex;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-
-    .duty-alert-off-btn {
-      color: var(--danger);
-    }
-
-    .install-banner {
-      position: fixed;
-      top: calc(12px + env(safe-area-inset-top, 0px));
-      left: 12px;
-      right: 12px;
-      max-width: 400px;
-      margin: 0 auto;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 6px;
-      box-shadow: 0 8px 20px -4px rgba(26, 34, 51, 0.12);
-      padding: 14px 16px;
-      display: none;
-      align-items: center;
-      gap: 12px;
-      z-index: 1000;
-    }
-
-    .install-banner-icon {
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-    }
-
-    .install-banner-text {
-      flex: 1;
-      font-size: 13px;
-      color: var(--ink-soft);
-      line-height: 1.4;
-    }
-
-    .install-banner-text strong {
-      display: block;
-      font-family: 'Playfair Display', Georgia, serif;
-      font-weight: 600;
-      font-size: 14px;
-      color: var(--ink);
-      margin-bottom: 2px;
-    }
-
-    .install-banner-actions {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-
-    .install-banner-btn {
-      background: var(--ink);
-      color: var(--bg);
-      border: none;
-      border-radius: 3px;
-      padding: 6px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .install-banner-dismiss {
-      background: none;
-      border: none;
-      color: var(--muted);
-      font-size: 12px;
-      cursor: pointer;
-      padding: 2px;
-    }
+    :root{--bg:#FFF3DF;--surface:#FFFDF8;--ink:#2E3A34;--soft:#5A6A61;--muted:#8A978E;--line:#F0E2CB;--green:#3E7A4E;--danger:#B94A32}
+    *{box-sizing:border-box}
+    html{height:100%;background:var(--bg);overscroll-behavior-y:none}
+    body{font-family:Nunito,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;min-height:100%;color:var(--ink);-webkit-font-smoothing:antialiased;overscroll-behavior-y:none;
+      padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px));
+      background:radial-gradient(420px 220px at 50% -60px,#FFE3B3 0%,rgba(255,227,179,0) 70%),linear-gradient(180deg,#FFF6E6,#FDF0DA 55%,#EFF6E4)}
+    /* OneSignal floating bell: off in init above, hidden here too just in case */
+    #onesignal-bell-container,.onesignal-bell-container{display:none!important}
+    .wrap{max-width:420px;margin:0 auto}
+    .card{background:var(--surface);border:2px solid var(--line);border-radius:28px;padding:22px 20px;margin:0 0 14px;text-align:center;box-shadow:0 10px 24px rgba(120,90,40,.08)}
+    .hero{padding:14px 16px 22px;overflow:hidden}
+    .hero-svg{width:100%;max-width:340px;height:auto;display:block;margin:0 auto}
+    h1{font-family:Fredoka,Nunito,sans-serif;font-weight:600;font-size:27px;line-height:1.1;margin:4px 0 2px}
+    .street{color:var(--muted);font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:16px}
+    .plaque{background:#FFF6E6;border:2px dashed #EBCB96;border-radius:22px;padding:16px 12px 14px}
+    .highlight-label{font-size:12px;font-weight:900;color:#B07C3F;text-transform:uppercase;letter-spacing:.13em}
+    .highlight-date{font-size:16px;font-weight:800;color:var(--soft);margin:5px 0 10px}
+    .highlight-unit{display:inline-block;font-family:Fredoka,sans-serif;font-weight:700;font-size:34px;line-height:1;padding:12px 26px 14px;border-radius:999px;color:#fff;box-shadow:0 6px 0 rgba(46,58,52,.14)}
+    .next-turn{margin-top:13px;font-size:14px;color:var(--soft);font-weight:700}
+    .bins-legend{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-top:14px;font-size:12.5px;font-weight:800;color:var(--soft)}
+    .bins-legend span{display:inline-flex;align-items:center;gap:5px}
+    .sw{width:11px;height:11px;border-radius:4px;display:inline-block}
+    .unit-71{background:#E9785F} .unit-73{background:#2E9C8F} .unit-71A{background:#E9A83A} .unit-73A{background:#8B7BC7}
+    h2{font-family:Fredoka,sans-serif;font-weight:600;font-size:19px;margin:0 0 12px;text-align:left}
+    .selector{display:flex;justify-content:center;gap:10px;margin-bottom:14px}
+    select{padding:11px 34px 11px 16px;border-radius:999px;border:2px solid var(--line);font-family:Nunito,sans-serif;font-size:16px;font-weight:800;background:#FFF6E6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23B07C3F' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 14px center;color:var(--ink);-webkit-appearance:none;appearance:none;min-height:48px}
+    ul{list-style:none;padding:0;margin:0;text-align:left;display:grid;gap:8px}
+    li{padding:11px 12px 11px 16px;border:2px solid #F6EBD7;border-radius:18px;background:#FFFBF2;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:16px;font-weight:800}
+    li.is-past{opacity:.48}
+    li.is-current{border-color:#EBCB96;background:#FFF1D6;box-shadow:0 5px 0 rgba(217,174,99,.25)}
+    .row-date{display:inline-flex;align-items:center;gap:9px;flex-wrap:wrap}
+    .row-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+    .this-week{font-size:11px;font-weight:900;color:#B07C3F;background:#fff;border-radius:999px;padding:3px 9px;text-transform:uppercase;letter-spacing:.05em}
+    .unit-tag{font-family:Fredoka,sans-serif;font-weight:700;font-size:17px;color:#fff;border-radius:999px;padding:5px 16px 7px;min-width:66px;text-align:center}
+    .reminder-head{display:flex;align-items:center;gap:9px;justify-content:center;margin-bottom:4px}
+    .reminder-head h2{margin:0}
+    .duty-alert-btn{width:100%;min-height:54px;padding:13px;border-radius:999px;border:none;background:var(--green);color:#fff;font-family:Fredoka,sans-serif;font-size:17px;font-weight:600;cursor:pointer;margin-top:6px;box-shadow:0 5px 0 #2E5D3B;transition:transform .1s}
+    .duty-alert-btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #2E5D3B}
+    .duty-alert-btn:disabled{background:#C9CFC9;box-shadow:0 5px 0 #AEB6AE;cursor:default}
+    .duty-alert-status{font-size:13.5px;color:var(--soft);font-weight:700;margin-top:12px;line-height:1.5}
+    .duty-alert-collapsed{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:15px;font-weight:800;flex-wrap:wrap}
+    .duty-alert-collapsed .on{display:inline-flex;align-items:center;gap:7px}
+    .duty-alert-change-btn{background:#FFF1D6;border:none;color:#9A6A2E;font-family:Nunito,sans-serif;font-size:13px;font-weight:900;cursor:pointer;padding:9px 13px;border-radius:999px;min-height:40px}
+    .duty-alert-collapsed-actions{display:flex;gap:6px}
+    .duty-alert-off-btn{color:var(--danger);background:#FBE9E2}
+    .foot{text-align:center;color:var(--muted);font-size:12.5px;font-weight:800;padding:4px 10px 0}
+    .install-banner{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:12px;right:12px;max-width:420px;margin:0 auto;background:var(--surface);border:2px solid var(--line);border-radius:22px;box-shadow:0 14px 30px rgba(120,90,40,.18);padding:14px 16px;display:none;align-items:center;gap:12px;z-index:1000}
+    .install-banner-text{flex:1;font-size:13px;color:var(--soft);font-weight:700;line-height:1.45;text-align:left}
+    .install-banner-text strong{display:block;font-family:Fredoka,sans-serif;font-weight:600;font-size:16px;color:var(--ink);margin-bottom:2px}
+    .install-banner-actions{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+    .install-banner-btn{background:var(--green);color:#fff;border:none;border-radius:999px;padding:9px 16px;font-size:14px;font-weight:900;cursor:pointer;white-space:nowrap;min-height:42px}
+    .install-banner-dismiss{background:none;border:none;color:var(--muted);font-size:12.5px;font-weight:800;cursor:pointer;padding:4px}
+    @media(max-width:360px){h1{font-size:24px}.highlight-unit{font-size:30px}li{font-size:15px}}
   </style>
 </head>
 <body>
-
+<div class="wrap">
   <div class="install-banner" id="install-banner">
-    <div class="install-banner-icon">
-      <svg class="logo-svg" style="width: 28px; height: 28px;" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M19 10C19 8.89543 19.8954 8 21 8H27C28.1046 8 29 8.89543 29 10V12H19V10Z" stroke="var(--brass-dark)" stroke-width="2" stroke-linecap="round"/>
-        <path d="M10 12H38" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M13 12L15 16H33L35 12" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M15 16L17.5 38C17.7761 40.2091 19.6543 41.85 21.8805 41.85H26.1195C28.3457 41.85 30.2239 40.2091 30.5 38L33 16" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
-        <line x1="21" y1="21" x2="21" y2="34" stroke="var(--brass)" stroke-width="2" stroke-linecap="round"/>
-        <line x1="27" y1="21" x2="27" y2="34" stroke="var(--brass)" stroke-width="2" stroke-linecap="round"/>
-      </svg>
-    </div>
     <div class="install-banner-text">
       <strong id="install-banner-title">Add to Home Screen</strong>
       <span id="install-banner-desc">Get the app icon and notifications by adding this to your Home Screen.</span>
@@ -362,60 +103,81 @@
     </div>
   </div>
 
-  <div class="card">
-    <div class="brand-icon">
-      <svg class="logo-svg" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M19 10C19 8.89543 19.8954 8 21 8H27C28.1046 8 29 8.89543 29 10V12H19V10Z" stroke="var(--brass-dark)" stroke-width="2" stroke-linecap="round"/>
-        <path d="M10 12H38" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>
-        <path d="M13 12L15 16H33L35 12" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
-        <path d="M15 16L17.5 38C17.7761 40.2091 19.6543 41.85 21.8805 41.85H26.1195C28.3457 41.85 30.2239 40.2091 30.5 38L33 16" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>
-        <line x1="21" y1="21" x2="21" y2="34" stroke="var(--brass)" stroke-width="2" stroke-linecap="round"/>
-        <line x1="27" y1="21" x2="27" y2="34" stroke="var(--brass)" stroke-width="2" stroke-linecap="round"/>
-      </svg>
-    </div>
+  <div class="card hero">
+    <svg class="hero-svg" viewBox="0 0 340 150" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Three cute bins in front of a little house">
+  <circle cx="298" cy="26" r="16" fill="#FFD66B"/><g stroke="#F2B84B" stroke-width="3" stroke-linecap="round"><path d="M298 2v6M298 44v6M274 26h6M316 26h6M281 9l4 4M315 9l-4 4"/></g>
+  <g fill="#FFFFFF"><ellipse cx="48" cy="28" rx="24" ry="11"/><ellipse cx="66" cy="22" rx="17" ry="10"/><ellipse cx="238" cy="18" rx="18" ry="8"/></g>
+  <path d="M118 72 170 34l52 38" stroke="#D97B5F" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="130" y="68" width="80" height="62" rx="8" fill="#FFF1D6"/>
+  <rect x="160" y="92" width="20" height="38" rx="9" fill="#8A6B52"/><circle cx="176" cy="112" r="2" fill="#FFD66B"/>
+  <rect x="139" y="80" width="15" height="15" rx="4" fill="#A8D8EA"/><rect x="188" y="80" width="15" height="15" rx="4" fill="#A8D8EA"/>
+  <path d="M8 132h324" stroke="#B9D9A8" stroke-width="8" stroke-linecap="round"/>
+  <g stroke-linecap="round"><path d="M28 128c2-6 5-8 9-9M316 128c-2-6-5-8-9-9" stroke="#7FB069" stroke-width="3"/></g>
+  <!-- trash -->
+  <g><rect x="52" y="78" width="46" height="9" rx="5" fill="#39424E"/><path d="M57 87h36l-3 40a7 7 0 0 1-7 6H67a7 7 0 0 1-7-6z" fill="#4B5766"/>
+  <circle cx="68" cy="104" r="2.6" fill="#fff"/><circle cx="82" cy="104" r="2.6" fill="#fff"/><path d="M70 112q5 4 10 0" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="62" cy="111" r="3.4" fill="#F5A9A0" opacity=".8"/><circle cx="88" cy="111" r="3.4" fill="#F5A9A0" opacity=".8"/></g>
+  <!-- recycling -->
+  <g><rect x="147" y="72" width="46" height="9" rx="5" fill="#2F6FAE"/><path d="M152 81h36l-3 46a7 7 0 0 1-7 6h-16a7 7 0 0 1-7-6z" fill="#3E8CCB"/>
+  <circle cx="163" cy="100" r="2.6" fill="#fff"/><circle cx="177" cy="100" r="2.6" fill="#fff"/><path d="M165 108q5 4 10 0" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M164 122a7 7 0 0 1 11-4M176 122a7 7 0 0 1-11 4" stroke="#D6EDFA" stroke-width="2.4" stroke-linecap="round"/><path d="M175 114v5h-5M165 130v-5h5" stroke="#D6EDFA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <!-- compost -->
+  <g><rect x="242" y="78" width="46" height="9" rx="5" fill="#3E7A4E"/><path d="M247 87h36l-3 40a7 7 0 0 1-7 6h-16a7 7 0 0 1-7-6z" fill="#55A368"/>
+  <circle cx="258" cy="104" r="2.6" fill="#fff"/><circle cx="272" cy="104" r="2.6" fill="#fff"/><path d="M260 112q5 4 10 0" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M265 126c-7 0-10-5-10-10 7 0 10 4 10 10zm0 0c0-6 3-10 10-10 0 6-3 10-10 10z" fill="#CFEBC8"/></g>
+</svg>
     <h1>Woodward Trash Schedule</h1>
+    <div class="street">Our little Monday routine</div>
     <div class="plaque">
-      <div class="highlight-label">Upcoming / Current Duty</div>
+      <div class="highlight-label" id="current-label">This Monday</div>
       <div class="highlight-date" id="current-date">Loading...</div>
       <div class="highlight-unit" id="current-unit">--</div>
+      <div class="next-turn" id="next-turn"></div>
+    </div>
+    <div class="bins-legend">
+      <span><i class="sw" style="background:#4B5766"></i>Trash</span>
+      <span><i class="sw" style="background:#3E8CCB"></i>Recycling</span>
+      <span><i class="sw" style="background:#55A368"></i>Compost</span>
     </div>
   </div>
 
   <div class="card">
+    <h2>Whose turn?</h2>
     <div class="selector">
-      <select id="year-select"></select>
-      <select id="month-select"></select>
+      <select id="year-select" aria-label="Year"></select>
+      <select id="month-select" aria-label="Month"></select>
     </div>
     <ul id="schedule-list"></ul>
   </div>
 
   <div class="card" id="duty-alert-card">
     <div id="duty-alert-off-view" style="display: none;">
-      <div class="highlight-label" style="margin-bottom: 10px;">Notifications Are Off</div>
-      <button class="duty-alert-btn" id="duty-alert-turn-on-btn">Enable Notifications</button>
+      <div class="reminder-head"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 5-2 6-2 6h16s-2-1-2-6a6 6 0 0 0-6-6z" fill="#F2B84B"/><circle cx="12" cy="18.5" r="2" fill="#D97B5F"/></svg><h2>Reminders are off</h2></div>
+      <button class="duty-alert-btn" id="duty-alert-turn-on-btn">Turn on reminders</button>
     </div>
     <div id="duty-alert-setup-view">
-      <div class="highlight-label" style="margin-bottom: 10px;">Get Notified For Your Unit</div>
-      <div class="selector">
-        <select id="duty-alert-unit-select">
-          <option value="71">71</option>
-          <option value="73">73</option>
-          <option value="71A">71A</option>
-          <option value="73A">73A</option>
+      <div class="reminder-head"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 5-2 6-2 6h16s-2-1-2-6a6 6 0 0 0-6-6z" fill="#F2B84B"/><circle cx="12" cy="18.5" r="2" fill="#D97B5F"/></svg><h2>Remind me on my Monday</h2></div>
+      <div class="selector" style="margin-top:12px">
+        <select id="duty-alert-unit-select" aria-label="Your unit">
+          <option value="71">Unit 71</option>
+          <option value="73">Unit 73</option>
+          <option value="71A">Unit 71A</option>
+          <option value="73A">Unit 73A</option>
         </select>
       </div>
       <button class="duty-alert-btn" id="duty-alert-btn">Enable Notifications</button>
       <div class="duty-alert-status" id="duty-alert-status">Choose your unit, then tap enable. On iPhone, add this site to your Home Screen first for notifications to work.</div>
     </div>
     <div id="duty-alert-collapsed-view" class="duty-alert-collapsed" style="display: none;">
-      <span>🔔 Notified for unit <strong id="duty-alert-collapsed-unit"></strong></span>
+      <span class="on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 5-2 6-2 6h16s-2-1-2-6a6 6 0 0 0-6-6z" fill="#F2B84B"/><circle cx="12" cy="18.5" r="2" fill="#D97B5F"/></svg> Reminders on for unit&nbsp;<strong id="duty-alert-collapsed-unit"></strong></span>
       <div class="duty-alert-collapsed-actions">
         <button id="duty-alert-change-btn" class="duty-alert-change-btn">Change</button>
         <button id="duty-alert-off-btn" class="duty-alert-change-btn duty-alert-off-btn">Turn Off</button>
       </div>
     </div>
   </div>
-
+  <div class="foot">Thank you, neighbors!</div>
+</div>
   <script>
     const baseDate = new Date(2026, 6, 6);
     const rotation = ["73", "71", "73A", "71A"];
@@ -506,8 +268,16 @@
       let daysUntilMonday = (1 - dayOfWeek + 7) % 7;
       nextMon.setDate(nextMon.getDate() + daysUntilMonday);
 
-      document.getElementById("current-date").textContent = nextMon.toLocaleDateString("en-US", { month: "long", day: "numeric" });
-      document.getElementById("current-unit").textContent = getUnitForDate(nextMon);
+      const currentUnit = getUnitForDate(nextMon);
+      document.getElementById("current-label").textContent = daysUntilMonday === 0 ? "Today is trash day" : "This Monday";
+      document.getElementById("current-date").textContent = nextMon.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+      const unitEl = document.getElementById("current-unit");
+      unitEl.textContent = "Unit " + currentUnit;
+      unitEl.className = "highlight-unit unit-" + currentUnit;
+      const after = new Date(nextMon); after.setDate(after.getDate() + 7);
+      document.getElementById("next-turn").innerHTML = "Then <strong>" +
+        after.toLocaleDateString("en-US", { month: "short", day: "numeric" }) +
+        "</strong> \u00b7 Unit <strong>" + getUnitForDate(after) + "</strong>";
 
       renderSchedule();
     }
@@ -528,7 +298,12 @@
         const unit = getUnitForDate(date);
 
         const li = document.createElement("li");
-        li.innerHTML = `<span>${dateStr}</span><span class="unit-tag">${unit}</span>`;
+        const now = new Date();
+        const thisMon = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        thisMon.setDate(thisMon.getDate() + ((1 - thisMon.getDay() + 7) % 7));
+        if (date.getTime() === thisMon.getTime()) li.className = "is-current";
+        else if (date < thisMon) li.className = "is-past";
+        li.innerHTML = `<span class="row-date"><span class="row-dot unit-${unit}"></span>${dateStr}${li.className === "is-current" ? ' <span class="this-week">this Monday</span>' : ""}</span><span class="unit-tag unit-${unit}">${unit}</span>`;
         list.appendChild(li);
 
         date.setDate(date.getDate() + 7);
@@ -729,6 +504,6 @@
       });
     }
     setupNotifications();
-  </script>
+    </script>
 </body>
 </html>
