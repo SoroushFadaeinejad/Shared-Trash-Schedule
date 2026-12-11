@@ -106,7 +106,7 @@
     h1 {
       font-family: 'Playfair Display', Georgia, serif;
       font-weight: 600;
-      font-size: 24px;
+      font-size: 23px;
       margin: 0 0 18px 0;
       color: var(--ink);
       letter-spacing: -0.01em;
@@ -157,7 +157,7 @@
 
     .highlight-unit {
       font-family: 'IBM Plex Mono', monospace;
-      font-size: 22px;
+      font-size: 18px;
       font-weight: 700;
       color: var(--brass-dark);
       letter-spacing: 0.02em;
@@ -341,17 +341,6 @@
       cursor: pointer;
       padding: 2px;
     }
-    li.is-current {
-      background: rgba(169, 130, 76, 0.08);
-      border-radius: 6px;
-      color: var(--ink);
-      font-weight: 600;
-      padding-left: 10px;
-      padding-right: 10px;
-    }
-
-    li.is-past { opacity: 0.5; }
-
     /* OneSignal floating bell: off in init above, hidden here too just in case */
     #onesignal-bell-container, .onesignal-bell-container { display: none !important; }
   </style>
@@ -545,11 +534,6 @@
         const unit = getUnitForDate(date);
 
         const li = document.createElement("li");
-        const now = new Date();
-        const thisMon = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        thisMon.setDate(thisMon.getDate() + ((1 - thisMon.getDay() + 7) % 7));
-        if (date.getTime() === thisMon.getTime()) li.className = "is-current";
-        else if (date < thisMon) li.className = "is-past";
         li.innerHTML = `<span>${dateStr}</span><span class="unit-tag">${unit}</span>`;
         list.appendChild(li);
 
