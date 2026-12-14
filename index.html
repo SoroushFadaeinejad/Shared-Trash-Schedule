@@ -32,8 +32,10 @@
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
     window.oneSignalReady = null;
+    window.oneSignalError = null;
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     OneSignalDeferred.push(async function (OneSignal) {
+      try {
       await OneSignal.init({
         appId: "69ae2d70-cbf3-4d20-9ddc-36471cfb8aa6",
         serviceWorkerPath: "Shared-Trash-Schedule/OneSignalSDKWorker.js",
@@ -42,6 +44,7 @@
         notifyButton: { enable: false },
       });
       window.oneSignalReady = OneSignal;
+      } catch (e) { window.oneSignalError = e; }
     });
   </script>
 
@@ -428,6 +431,25 @@
   </div>
 
   <script>
+    const store = {
+      get(key) { try { return localStorage.getItem(key); } catch (e) { return null; } },
+      set(key, value) { try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch (e) {} }
+    };
+    function isAppleMobile() {
+      return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    }
+    function isStandaloneApp() {
+      return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    }
+    function pacificToday() {
+      try {
+        const parts = {};
+        new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "numeric", day: "numeric" })
+          .formatToParts(new Date()).forEach(x => { parts[x.type] = x.value; });
+        return new Date(+parts.year, +parts.month - 1, +parts.day);
+      } catch (e) { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+    }
     const baseDate = new Date(2026, 6, 6);
     const rotation = ["73", "71", "73A", "71A"];
 
@@ -472,7 +494,7 @@
 
     function init() {
       const yearSelect = document.getElementById("year-select");
-      const today = new Date();
+      const today = pacificToday();
 
       const startYear = today.getFullYear();
       const endYear = startYear + 10;
@@ -528,8 +550,7 @@
       const month = parseInt(document.getElementById("month-select").value);
       const list = document.getElementById("schedule-list");
       list.innerHTML = "";
-      const now = new Date();
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const today = pacificToday();
 
       let date = new Date(year, month, 1);
       while (date.getDay() !== 1) {
@@ -558,9 +579,9 @@
       const actionBtn = document.getElementById("install-banner-action");
       const dismissBtn = document.getElementById("install-banner-dismiss");
 
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-      const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-      const alreadyDismissed = localStorage.getItem("installBannerDismissed") === "true";
+      const isIOS = isAppleMobile();
+      const isStandalone = isStandaloneApp();
+      const alreadyDismissed = store.get("installBannerDismissed") === "true";
 
       if (isStandalone || alreadyDismissed) {
         return;
@@ -568,12 +589,12 @@
 
       dismissBtn.addEventListener("click", () => {
         banner.style.display = "none";
-        localStorage.setItem("installBannerDismissed", "true");
+        store.set("installBannerDismissed", "true");
       });
 
       if (isIOS) {
         title.textContent = "Add to Home Screen";
-        desc.textContent = "Tap the Share icon below, then \"Add to Home Screen\" — this is required for notifications to work on iPhone.";
+        desc.textContent = "Tap Share or your browser menu, then \"Add to Home Screen\" — Apple requires this for notifications.";
         actionBtn.textContent = "Got it";
         actionBtn.addEventListener("click", () => {
           banner.style.display = "none";
@@ -596,7 +617,7 @@
           await deferredPrompt.userChoice;
           deferredPrompt = null;
           banner.style.display = "none";
-          localStorage.setItem("installBannerDismissed", "true");
+          store.set("installBannerDismissed", "true");
         });
       }
     }
@@ -628,117 +649,133 @@
       const changeBtn = document.getElementById("duty-alert-change-btn");
       const offBtn = document.getElementById("duty-alert-off-btn");
       const turnOnBtn = document.getElementById("duty-alert-turn-on-btn");
+      const isIOS = isAppleMobile();
+      const isStandalone = isStandaloneApp();
+      const iosTab = isIOS && !isStandalone;
+      const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+      const savedUnit = store.get("trashUnit");
+      const notifyEnabled = store.get("trashNotifyEnabled") === "true";
+      const explicitlyOff = store.get("trashNotifyEnabled") === "false";
+      if (savedUnit) unitSelect.value = savedUnit;
 
-      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-      const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-
-      if (isIOS && !isStandalone) {
-        status.textContent = "On iPhone/iPad, you must add this site to your Home Screen first (Share icon → Add to Home Screen), then open it from the Home Screen icon before notifications will work.";
-        btn.textContent = "Add to Home Screen First";
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      async function waitForOneSignal() {
+        for (let i = 0; i < 120; i++) {
+          if (window.oneSignalReady) return window.oneSignalReady;
+          if (window.oneSignalError) return null;
+          await sleep(100);
+        }
+        return window.oneSignalReady || null;
+      }
+      function realSubscription(OS) {
+        const sub = OS && OS.User && OS.User.PushSubscription;
+        return !!(OS && OS.Notifications && OS.Notifications.permission === true && sub && sub.optedIn === true && sub.id);
+      }
+      async function waitForSubscription(OS) {
+        for (let i = 0; i < 100; i++) {
+          if (realSubscription(OS)) return true;
+          await sleep(100);
+        }
+        return realSubscription(OS);
+      }
+      function denied() { return "Notification" in window && Notification.permission === "denied"; }
+      function normalStatus() {
+        status.textContent = denied()
+          ? "Notifications are blocked for this site. Allow them in your browser or phone settings, then come back."
+          : "Choose your unit, then tap enable. Each phone or browser needs Allow once.";
+      }
+      function blockedView() {
+        showSetupView();
+        if (iosTab) {
+          status.textContent = "The schedule works here. For notifications, tap Share or your browser menu → Add to Home Screen, then open the new icon.";
+          btn.textContent = "Add to Home Screen First";
+        } else {
+          status.textContent = "The schedule works here, but this browser can't send notifications. Try a current Chrome, Edge, Firefox, or Safari.";
+          btn.textContent = "Notifications Not Supported";
+        }
         btn.disabled = true;
       }
 
-      const savedUnit = localStorage.getItem("trashUnit");
-      const notifyEnabled = localStorage.getItem("trashNotifyEnabled") === "true";
-      const explicitlyOff = localStorage.getItem("trashNotifyEnabled") === "false";
-
-      if (savedUnit) {
-        unitSelect.value = savedUnit;
-      }
-
-      if (savedUnit && notifyEnabled) {
-        showCollapsedView(savedUnit);
+      if (iosTab || !pushSupported) {
+        blockedView();
+      } else if (savedUnit && notifyEnabled) {
+        // Local storage can move to a new phone without the push subscription.
+        // Never claim "Notified" until OneSignal shows a real subscription here.
+        showSetupView();
+        btn.disabled = true;
+        status.textContent = "Checking notifications on this device...";
+        (async () => {
+          const OS = await waitForOneSignal();
+          btn.disabled = false;
+          if (!OS) { status.textContent = "Couldn't check notifications. Check your connection or ad-blocker, then reload."; return; }
+          if (realSubscription(OS)) {
+            try {
+              const tags = (OS.User.getTags && OS.User.getTags()) || {};
+              if (tags.unit !== savedUnit) OS.User.addTag("unit", savedUnit);
+            } catch (e) {}
+            showCollapsedView(savedUnit);
+          } else {
+            store.set("trashNotifyEnabled", null);
+            status.textContent = denied()
+              ? "Notifications are blocked for this site. Allow them in your browser or phone settings, then come back."
+              : "Notifications need to be turned on again on this phone or browser.";
+          }
+        })();
       } else if (explicitlyOff) {
         showOffView();
+      } else {
+        normalStatus();
       }
 
-      changeBtn.addEventListener("click", () => {
-        showSetupView();
-      });
+      changeBtn.addEventListener("click", () => { showSetupView(); normalStatus(); });
+      turnOnBtn.addEventListener("click", () => { showSetupView(); normalStatus(); });
 
-      turnOnBtn.addEventListener("click", () => {
-        showSetupView();
-      });
-
-      offBtn.addEventListener("click", () => {
+      offBtn.addEventListener("click", async () => {
         offBtn.disabled = true;
         offBtn.textContent = "Turning off...";
-        window.OneSignalDeferred = window.OneSignalDeferred || [];
-        const doOptOut = (OneSignal) => {
-          try {
-            OneSignal.User.removeTag("unit");
-            if (OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optOut) {
-              OneSignal.User.PushSubscription.optOut();
-            }
-          } catch (e) {
-            // even if this fails, we still clear local state below so the UI reflects "off"
-          }
-          localStorage.setItem("trashNotifyEnabled", "false");
-          offBtn.disabled = false;
-          offBtn.textContent = "Turn Off";
+        const OS = await waitForOneSignal();
+        try {
+          if (!OS) throw new Error("unavailable");
+          OS.User.removeTag("unit");
+          await OS.User.PushSubscription.optOut();
+          store.set("trashNotifyEnabled", "false");
           showOffView();
-        };
-        if (window.oneSignalReady) {
-          doOptOut(window.oneSignalReady);
-        } else {
-          window.OneSignalDeferred.push(doOptOut);
+        } catch (e) {
+          showSetupView();
+          status.textContent = "Couldn't turn notifications off. Check your connection and try again.";
         }
+        offBtn.disabled = false;
+        offBtn.textContent = "Turn Off";
       });
 
       btn.addEventListener("click", async () => {
+        if (iosTab || !pushSupported) return;
         const chosenUnit = unitSelect.value;
         btn.disabled = true;
         status.textContent = "Setting up...";
-
-        let settled = false;
-        const timeoutId = setTimeout(() => {
-          if (!settled) {
-            settled = true;
-            status.textContent = "This is taking too long — notifications might be blocked by your browser, an extension, or a slow connection. Try reloading the page, or check that ad-blockers aren't blocking onesignal.com.";
-            btn.disabled = false;
+        try {
+          const OS = await waitForOneSignal();
+          if (!OS) throw new Error("Notifications couldn't load. Check your connection or ad-blocker, then reload.");
+          if (OS.Notifications.isPushSupported && !(await OS.Notifications.isPushSupported())) { blockedView(); return; }
+          if (!OS.Notifications.permission) await OS.Notifications.requestPermission();
+          if (!OS.Notifications.permission) {
+            status.textContent = "Notifications are blocked for this site. Allow them in your browser or phone settings, then try again.";
+            return;
           }
-        }, 15000);
-
-        async function handleWithOneSignal(OneSignal) {
-          try {
-            const alreadyGranted = OneSignal.Notifications.permission === true;
-            if (!alreadyGranted) {
-              await OneSignal.Notifications.requestPermission();
-            }
-            const permission = OneSignal.Notifications.permission;
-            if (settled) return;
-            if (!permission) {
-              settled = true;
-              clearTimeout(timeoutId);
-              status.textContent = "Notifications were blocked. Check your browser's site settings and allow notifications, then try again.";
-              btn.disabled = false;
-              return;
-            }
-            if (OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.optIn) {
-              OneSignal.User.PushSubscription.optIn();
-            }
-            OneSignal.User.addTag("unit", chosenUnit);
-            localStorage.setItem("trashUnit", chosenUnit);
-            localStorage.setItem("trashNotifyEnabled", "true");
-            settled = true;
-            clearTimeout(timeoutId);
-            btn.disabled = false;
-            status.textContent = "";
-            showCollapsedView(chosenUnit);
-          } catch (e) {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timeoutId);
-            status.textContent = "Couldn't enable notifications: " + (e && e.message ? e.message : "unknown error") + ". Try reloading the page.";
-            btn.disabled = false;
+          await OS.User.PushSubscription.optIn();
+          if (!(await waitForSubscription(OS))) {
+            status.textContent = "Permission is on, but the subscription didn't finish. Reload this page and try again.";
+            return;
           }
-        }
-
-        if (window.oneSignalReady) {
-          handleWithOneSignal(window.oneSignalReady);
-        } else {
-          window.OneSignalDeferred = window.OneSignalDeferred || [];
-          window.OneSignalDeferred.push(handleWithOneSignal);
+          OS.User.addTag("unit", chosenUnit);
+          store.set("trashUnit", chosenUnit);
+          store.set("trashNotifyEnabled", "true");
+          status.textContent = "";
+          showCollapsedView(chosenUnit);
+        } catch (e) {
+          status.textContent = (e && e.message) || "Couldn't enable notifications. Reload this page and try again.";
+        } finally {
+          if (!iosTab && pushSupported && btn.textContent !== "Notifications Not Supported") btn.disabled = false;
         }
       });
     }
