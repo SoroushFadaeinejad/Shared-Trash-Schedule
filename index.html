@@ -337,6 +337,66 @@
       color: var(--danger);
     }
 
+    /* Monday only, and only on a subscribed phone in the duty unit:
+       one quiet row under the notification line. No new card, no plaque. */
+    .trash-done-row {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: clamp(7px, calc(var(--u) * 1.2), 12px);
+      padding-top: clamp(7px, calc(var(--u) * 1.2), 12px);
+      border-top: 1px solid var(--line);
+      font-size: 13px;
+      color: var(--ink-soft);
+      text-align: left;
+    }
+
+    .trash-done-btn {
+      flex-shrink: 0;
+      min-width: 92px;
+      min-height: 40px;
+      padding: 8px 18px;
+      border-radius: 8px;
+      border: 1px solid var(--brass-dark);
+      background: var(--brass);
+      color: #FFFFFF;
+      text-shadow: 0 1px 1px rgba(70, 50, 20, 0.55), 0 0 5px rgba(255, 255, 255, 0.9), 0 0 12px rgba(255, 244, 214, 0.65);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .trash-done-btn:disabled {
+      background: var(--line);
+      border-color: var(--brass);
+      color: var(--ink-soft);
+      text-shadow: none;
+      cursor: default;
+    }
+
+    .trash-done-undo {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: var(--brass-dark);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 10px 6px;
+    }
+
+    .trash-done-status {
+      display: none;
+      font-size: 12px;
+      color: var(--danger);
+      line-height: 1.35;
+      margin-top: 6px;
+      text-align: left;
+    }
+
     .install-banner {
       /* In the page flow, not floating over the title: when it shows,
          the schedule rows simply tighten a little to make room. */
@@ -527,6 +587,12 @@
         <button id="duty-alert-off-btn" class="duty-alert-change-btn duty-alert-off-btn">Turn Off</button>
       </div>
     </div>
+    <div id="trash-done-view" class="trash-done-row">
+      <span id="trash-done-text">Your trash day</span>
+      <button id="trash-done-btn" class="trash-done-btn">Done</button>
+      <button id="trash-done-undo-btn" class="trash-done-undo" style="display: none;">Undo</button>
+    </div>
+    <div id="trash-done-status" class="trash-done-status"></div>
   </div>
 
   <script>
@@ -729,13 +795,20 @@
       document.getElementById("duty-alert-collapsed-unit").textContent = unit;
     }
 
+    function hideDoneView() {
+      document.getElementById("trash-done-view").style.display = "none";
+      document.getElementById("trash-done-status").style.display = "none";
+    }
+
     function showSetupView() {
+      hideDoneView();
       document.getElementById("duty-alert-off-view").style.display = "none";
       document.getElementById("duty-alert-setup-view").style.display = ""; // CSS decides: stacked, or picker beside button on short screens
       document.getElementById("duty-alert-collapsed-view").style.display = "none";
     }
 
     function showOffView() {
+      hideDoneView();
       document.getElementById("duty-alert-off-view").style.display = "block";
       document.getElementById("duty-alert-setup-view").style.display = "none";
       document.getElementById("duty-alert-collapsed-view").style.display = "none";
@@ -795,6 +868,108 @@
         btn.disabled = true;
       }
 
+      // ---- Done for today (duty unit only) ----
+      // OneSignal tag "trash_done_for" holds a Pacific date like
+      // "2026-12-21", or "never". The sender pre-schedules every Monday
+      // slot, and OneSignal checks tags at send time, so today's date in
+      // this tag stops today's later reminders on THIS device. A date,
+      // not a yes/no, means the next turn works again by itself.
+      const doneView = document.getElementById("trash-done-view");
+      const doneText = document.getElementById("trash-done-text");
+      const doneBtn = document.getElementById("trash-done-btn");
+      const undoBtn = document.getElementById("trash-done-undo-btn");
+      const doneStatus = document.getElementById("trash-done-status");
+      let subscribedUnit = null;
+      let currentOS = null;
+      function dateKey(d) {
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      }
+      function dutyToday() {
+        const today = pacificToday();
+        return today.getDay() === 1 && subscribedUnit === getUnitForDate(today) ? today : null;
+      }
+      function tagsOf(OS) {
+        try { return (OS && OS.User.getTags && OS.User.getTags()) || {}; } catch (e) { return {}; }
+      }
+      function renderDone() {
+        const today = dutyToday();
+        if (!today || !currentOS || !realSubscription(currentOS)) { hideDoneView(); return; }
+        const key = dateKey(today);
+        const done = tagsOf(currentOS).trash_done_for === key || store.get("trashDoneFor") === key;
+        doneView.style.display = "flex";
+        doneText.textContent = done ? "✓ Trash done today" : "Your trash day";
+        doneBtn.style.display = done ? "none" : "";
+        undoBtn.style.display = done ? "" : "none";
+      }
+      // Give older subscribers the tag too, and re-send a Done this phone
+      // already saved if OneSignal's local copy lost it. The sender also
+      // includes a missing tag, so nobody is silently dropped either way.
+      function backfillDoneTag(OS) {
+        try {
+          const today = pacificToday();
+          const key = dateKey(today);
+          const tag = tagsOf(OS).trash_done_for;
+          if (store.get("trashDoneFor") === key && today.getDay() === 1 && tag !== key) OS.User.addTag("trash_done_for", key);
+          else if (!tag) OS.User.addTag("trash_done_for", "never");
+        } catch (e) {}
+      }
+      function subscribed(OS, unit) {
+        currentOS = OS;
+        subscribedUnit = unit;
+        backfillDoneTag(OS);
+        showCollapsedView(unit);
+        renderDone();
+      }
+      async function saveDoneTag(value) {
+        // Web SDK v16 tag calls are synchronous and give no server reply:
+        // getTags() is only the local copy, and OneSignal sends tags in
+        // the background while the page session stays active. So check we
+        // are online, set the tag, verify the local copy, then keep the
+        // app open through one background send before claiming success.
+        if (!navigator.onLine) throw new Error("offline");
+        const OS = currentOS || await waitForOneSignal();
+        if (!OS || !realSubscription(OS) || !dutyToday()) throw new Error("unavailable");
+        await OS.User.addTag("trash_done_for", value);
+        if (tagsOf(OS).trash_done_for !== value) throw new Error("not saved");
+        await sleep(6000);
+        if (!navigator.onLine || tagsOf(OS).trash_done_for !== value) throw new Error("not saved");
+      }
+      doneBtn.addEventListener("click", async () => {
+        const today = dutyToday();
+        if (!today) { renderDone(); return; }
+        const key = dateKey(today);
+        doneBtn.disabled = true;
+        doneBtn.textContent = "Saving...";
+        doneText.textContent = "Keep the app open";
+        doneStatus.style.display = "none";
+        try {
+          await saveDoneTag(key);
+          store.set("trashDoneFor", key); // mirror only after the tag saved
+          renderDone();
+        } catch (e) {
+          doneText.textContent = "Your trash day";
+          doneStatus.textContent = "Couldn't save Done. Check your connection and try again.";
+          doneStatus.style.display = "block";
+        }
+        doneBtn.disabled = false;
+        doneBtn.textContent = "Done";
+      });
+      undoBtn.addEventListener("click", async () => {
+        undoBtn.disabled = true;
+        undoBtn.textContent = "Saving...";
+        doneStatus.style.display = "none";
+        try {
+          await saveDoneTag("never");
+          store.set("trashDoneFor", null);
+          renderDone();
+        } catch (e) {
+          doneStatus.textContent = "Couldn't undo. Check your connection and try again.";
+          doneStatus.style.display = "block";
+        }
+        undoBtn.disabled = false;
+        undoBtn.textContent = "Undo";
+      });
+
       if (iosTab || !pushSupported) {
         blockedView();
       } else if (savedUnit && notifyEnabled) {
@@ -812,7 +987,7 @@
               const tags = (OS.User.getTags && OS.User.getTags()) || {};
               if (tags.unit !== savedUnit) OS.User.addTag("unit", savedUnit);
             } catch (e) {}
-            showCollapsedView(savedUnit);
+            subscribed(OS, savedUnit);
           } else {
             store.set("trashNotifyEnabled", null);
             status.textContent = denied()
@@ -838,6 +1013,7 @@
           OS.User.removeTag("unit");
           await OS.User.PushSubscription.optOut();
           store.set("trashNotifyEnabled", "false");
+          subscribedUnit = null;
           showOffView();
         } catch (e) {
           showSetupView();
@@ -866,11 +1042,17 @@
             status.textContent = "Permission is on, but the subscription didn't finish. Reload this page and try again.";
             return;
           }
-          OS.User.addTag("unit", chosenUnit);
+          // Switching units must not carry today's Done to the new unit.
+          if (tagsOf(OS).unit !== chosenUnit) {
+            OS.User.addTags({ unit: chosenUnit, trash_done_for: "never" });
+            store.set("trashDoneFor", null);
+          } else if (!tagsOf(OS).trash_done_for) {
+            OS.User.addTag("trash_done_for", "never");
+          }
           store.set("trashUnit", chosenUnit);
           store.set("trashNotifyEnabled", "true");
           status.textContent = "";
-          showCollapsedView(chosenUnit);
+          subscribed(OS, chosenUnit);
         } catch (e) {
           status.textContent = (e && e.message) || "Couldn't enable notifications. Reload this page and try again.";
         } finally {
