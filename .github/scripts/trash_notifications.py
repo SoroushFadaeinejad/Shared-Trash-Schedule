@@ -3,9 +3,12 @@
 
 GitHub scheduled runs can start hours late or be dropped, so GitHub is only
 the planner here. It runs several times a day and asks OneSignal to hold each
-Monday 12:00 / 16:00 America/Los_Angeles notification (send_after, max 30
-days ahead; we use 21). OneSignal evaluates the tag audience at send time,
-so neighbors who subscribe after planning are still included.
+Monday America/Los_Angeles notifications (send_after, max 30 days ahead;
+we use 21): 12:00, then every 1.5 hours from 16:00 to 23:30, only for
+that Monday's duty unit. OneSignal evaluates the tag audience at send
+time, so neighbors who subscribe after planning are still included, and
+a device that tapped Done in the app (tag trash_done_for = that Monday's
+date) drops out of that day's later reminders by itself.
 
 Dedup: every slot has a unique internal name. Before creating anything we
 list recent API messages and skip any name that already exists (including
@@ -26,7 +29,8 @@ from zoneinfo import ZoneInfo
 PACIFIC = ZoneInfo("America/Los_Angeles")
 BASE_MONDAY = date(2026, 7, 6)  # unit 73
 ROTATION = ["73", "71", "73A", "71A"]
-SEND_TIMES = [time(12, 0), time(16, 0)]
+SEND_TIMES = [time(12, 0), time(16, 0), time(17, 30), time(19, 0),
+              time(20, 30), time(22, 0), time(23, 30)]
 HORIZON = timedelta(days=21)
 MIN_LEAD = timedelta(minutes=15)
 APP_URL = "https://soroushfadaeinejad.github.io/Shared-Trash-Schedule/index.html"
@@ -58,14 +62,39 @@ def planned_slots(now: datetime):
     return slots
 
 
+def filters(when, unit):
+    """Duty unit, minus devices that tapped Done for this Monday.
+
+    Two branches, because OneSignal does not document whether "!=" also
+    matches a device with no trash_done_for tag at all (older subscribers
+    may not have one yet). Implicit AND inside a branch, OR starts a new
+    branch, per OneSignal's filter docs -- so a missing tag is included
+    either way, and only trash_done_for == this date is left out.
+    """
+    duty = {"field": "tag", "key": "unit", "relation": "=", "value": unit}
+    return [
+        duty,
+        {"field": "tag", "key": "trash_done_for", "relation": "!=",
+         "value": when.date().isoformat()},
+        {"operator": "OR"},
+        dict(duty),
+        {"field": "tag", "key": "trash_done_for", "relation": "not_exists"},
+    ]
+
+
 def payload(app_id, when, unit, name):
+    if when.time() == time(12, 0):
+        text = f"Today is trash day for unit {unit}. Time to take out your bins!"
+    else:
+        text = (f"Trash reminder for unit {unit}. "
+                "Tap Done in the app when you finish.")
     return {
         "app_id": app_id,
         "name": name,
         "target_channel": "push",
-        "filters": [{"field": "tag", "key": "unit", "relation": "=", "value": unit}],
+        "filters": filters(when, unit),
         "headings": {"en": "Trash Day Reminder"},
-        "contents": {"en": f"Today is trash day for unit {unit}. Time to take out your bins!"},
+        "contents": {"en": text},
         "url": APP_URL,
         "send_after": when.isoformat(),
     }
