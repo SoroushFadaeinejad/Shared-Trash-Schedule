@@ -1,84 +1,70 @@
 name: Send weekly trash reminder
 
+# GitHub scheduled runs can start hours late or be dropped entirely, and a
+# public repo's schedules are disabled after 60 days without activity.
+# So GitHub no longer sends at noon/4pm itself: this workflow is only a
+# planner. It runs three times a day at odd minutes and asks OneSignal to
+# hold each Monday 12:00 and 16:00 America/Los_Angeles notification up to
+# 21 days ahead. OneSignal delivers on time and evaluates the unit tag at
+# send time, so late subscribers are included. A dropped or late planner
+# run is harmless: dozens of other runs cover every Monday.
+# Changing this cron also reactivates a schedule GitHub deactivated.
 on:
   schedule:
-    # These 4 triggers cover every possible UTC time that corresponds to
-    # 12:00 PM or 4:00 PM US Pacific time, across both Daylight Saving
-    # Time (PDT, UTC-7) and Standard Time (PST, UTC-8). The Python script
-    # below checks the real Pacific local time on each run and only
-    # actually sends a notification if it's genuinely 12:00 PM or 4:00 PM
-    # Pacific — so exactly one of these 4 triggers does anything on any
-    # given Monday, and it self-corrects every year with no manual edits,
-    # since Python's zoneinfo always knows the current DST rules.
-    - cron: '0 19 * * 1'  # 12:00 PM PDT (summer)
-    - cron: '0 20 * * 1'  # 12:00 PM PST (winter)
-    - cron: '0 23 * * 1'  # 4:00 PM PDT (summer)
-    - cron: '0 0 * * 2'   # 4:00 PM PST (winter) — lands on Tuesday 00:00 UTC
-  workflow_dispatch: {} # allows manually triggering a test run from the Actions tab
+    - cron: '17 3 * * *'
+      timezone: "America/Los_Angeles"
+    - cron: '23 9 * * *'
+      timezone: "America/Los_Angeles"
+    - cron: '41 15 * * *'
+      timezone: "America/Los_Angeles"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run prints slots only; plan schedules future Mondays in OneSignal"
+        required: true
+        default: dry-run
+        type: choice
+        options: [dry-run, plan]
+
+concurrency:
+  group: trash-notification-planner
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
 
 jobs:
-  send-notification:
+  plan-notifications:
     runs-on: ubuntu-latest
     steps:
-      - name: Compute today's unit and send notification if it's the right Pacific time
+      - uses: actions/checkout@v4
+
+      - name: Schedule upcoming Monday trash notifications in OneSignal
         env:
           ONESIGNAL_APP_ID: "69ae2d70-cbf3-4d20-9ddc-36471cfb8aa6"
           ONESIGNAL_REST_API_KEY: ${{ secrets.ONESIGNAL_REST_API_KEY }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.mode != 'plan' }}
+        run: python3 .github/scripts/trash_notifications.py
+
+      # Keep the schedule alive: re-enable this workflow via the API and,
+      # at most every 25 days, commit a heartbeat so the public repo never
+      # looks inactive for 60 days. Best effort; never fail the planner.
+      - name: Keepalive
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 << 'EOF'
-          import os
-          import json
-          import urllib.request
-          from datetime import date, timedelta, datetime
-          from zoneinfo import ZoneInfo
-
-          # --- Only proceed if it's actually 12:00 PM or 4:00 PM Pacific right now ---
-          # zoneinfo automatically knows the correct DST transition dates for
-          # any year (including the "first Sunday in November" rule), so this
-          # requires no manual updates, ever.
-          pacific_now = datetime.now(ZoneInfo("America/Los_Angeles"))
-          target_hours = {12, 16}
-          if pacific_now.hour not in target_hours or pacific_now.minute > 15:
-              print(f"Skipping — current Pacific time is {pacific_now.strftime('%Y-%m-%d %H:%M %Z')}, not a target send time.")
-              exit(0)
-
-          print(f"Proceeding — current Pacific time is {pacific_now.strftime('%Y-%m-%d %H:%M %Z')}.")
-
-          # --- Compute which unit is on duty this week ---
-          base = date(2026, 7, 6)  # Monday, July 6, 2026 is 73
-          rotation = ["73", "71", "73A", "71A"]
-
-          today = pacific_now.date()
-          diff_days = (today - base).days
-          diff_weeks = diff_days // 7
-          idx = diff_weeks % 4
-          unit = rotation[idx]
-
-          payload = {
-              "app_id": os.environ["ONESIGNAL_APP_ID"],
-              "target_channel": "push",
-              "filters": [
-                  {"field": "tag", "key": "unit", "relation": "=", "value": unit}
-              ],
-              "headings": {"en": "Trash Day Reminder"},
-              "contents": {"en": f"Today is trash day for unit {unit}. Time to take out your bins!"},
-              "url": "https://soroushfadaeinejad.github.io/Shared-Trash-Schedule/index.html",
-          }
-
-          req = urllib.request.Request(
-              "https://api.onesignal.com/notifications",
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json; charset=utf-8",
-                  "Authorization": f"Key {os.environ['ONESIGNAL_REST_API_KEY']}",
-              },
-              method="POST",
-          )
-          try:
-              with urllib.request.urlopen(req) as resp:
-                  print(resp.status, resp.read().decode())
-          except urllib.error.HTTPError as e:
-              print("HTTP Error:", e.code)
-              print(e.read().decode())
-              raise
-          EOF
+          gh api -X PUT "repos/${{ github.repository }}/actions/workflows/send-trash-reminder.yml/enable" || true
+          f=.github/trash-planner-heartbeat.txt
+          last=$(cat "$f" 2>/dev/null || echo 1970-01-01)
+          age=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 86400 ))
+          if [ "$age" -ge 25 ]; then
+            date -u +%F > "$f"
+            git config user.name "trash-planner"
+            git config user.email "actions@users.noreply.github.com"
+            git add "$f"
+            git commit -m "Trash planner heartbeat"
+            git push
+          fi
