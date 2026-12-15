@@ -4,7 +4,7 @@
 GitHub scheduled runs can start hours late or be dropped, so GitHub is only
 the planner here. It runs several times a day and asks OneSignal to hold each
 Monday America/Los_Angeles notifications (send_after, max 30 days ahead;
-we use 21): 12:00, then every 1.5 hours from 16:00 to 23:30, only for
+we use 21): 12:00, then every 1.5 hours from 17:00 to 23:00, only for
 that Monday's duty unit. OneSignal evaluates the tag audience at send
 time, so neighbors who subscribe after planning are still included, and
 a device that tapped Done in the app (tag trash_done_for = that Monday's
@@ -29,8 +29,8 @@ from zoneinfo import ZoneInfo
 PACIFIC = ZoneInfo("America/Los_Angeles")
 BASE_MONDAY = date(2026, 7, 6)  # unit 73
 ROTATION = ["73", "71", "73A", "71A"]
-SEND_TIMES = [time(12, 0), time(16, 0), time(17, 30), time(19, 0),
-              time(20, 30), time(22, 0), time(23, 30)]
+SEND_TIMES = [time(12, 0), time(17, 0), time(18, 30), time(20, 0),
+              time(21, 30), time(23, 0)]
 HORIZON = timedelta(days=21)
 MIN_LEAD = timedelta(minutes=15)
 APP_URL = "https://soroushfadaeinejad.github.io/Shared-Trash-Schedule/index.html"
