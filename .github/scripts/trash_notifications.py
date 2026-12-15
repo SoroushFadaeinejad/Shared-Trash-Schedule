@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Plan Woodward trash notifications ahead; OneSignal delivers them on time.
+
+GitHub scheduled runs can start hours late or be dropped, so GitHub is only
+the planner here. It runs several times a day and asks OneSignal to hold each
+Monday 12:00 / 16:00 America/Los_Angeles notification (send_after, max 30
+days ahead; we use 21). OneSignal evaluates the tag audience at send time,
+so neighbors who subscribe after planning are still included.
+
+Dedup: every slot has a unique internal name. Before creating anything we
+list recent API messages and skip any name that already exists (including
+canceled ones, so a manual cancellation is respected). If listing fails we
+create nothing. If OneSignal returns an empty id (nobody subscribed to that
+unit yet), nothing is recorded, so a later planner run tries again.
+No idempotency_key: an empty-audience attempt must not burn a 30-day key.
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+PACIFIC = ZoneInfo("America/Los_Angeles")
+BASE_MONDAY = date(2026, 7, 6)  # unit 73
+ROTATION = ["73", "71", "73A", "71A"]
+SEND_TIMES = [time(12, 0), time(16, 0)]
+HORIZON = timedelta(days=21)
+MIN_LEAD = timedelta(minutes=15)
+APP_URL = "https://soroushfadaeinejad.github.io/Shared-Trash-Schedule/index.html"
+API = "https://api.onesignal.com/notifications"
+
+
+def unit_for(monday: date) -> str:
+    if monday.weekday() != 0:
+        raise ValueError(f"{monday} is not a Monday")
+    return ROTATION[((monday - BASE_MONDAY).days // 7) % 4]
+
+
+def slot_name(when: datetime, unit: str) -> str:
+    return f"woodward-trash-{when:%Y-%m-%d-%H%M}-{unit}"
+
+
+def planned_slots(now: datetime):
+    """(when, unit, name) for Monday slots in (now+MIN_LEAD, now+HORIZON]."""
+    now = now.astimezone(PACIFIC)
+    day = now.date() - timedelta(days=now.weekday())  # this Monday
+    slots = []
+    while day <= (now + HORIZON).date():
+        for t in SEND_TIMES:
+            when = datetime.combine(day, t, PACIFIC)
+            if now + MIN_LEAD < when <= now + HORIZON:
+                unit = unit_for(day)
+                slots.append((when, unit, slot_name(when, unit)))
+        day += timedelta(days=7)
+    return slots
+
+
+def payload(app_id, when, unit, name):
+    return {
+        "app_id": app_id,
+        "name": name,
+        "target_channel": "push",
+        "filters": [{"field": "tag", "key": "unit", "relation": "=", "value": unit}],
+        "headings": {"en": "Trash Day Reminder"},
+        "contents": {"en": f"Today is trash day for unit {unit}. Time to take out your bins!"},
+        "url": APP_URL,
+        "send_after": when.isoformat(),
+    }
+
+
+def request(method, url, key, body=None):
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Content-Type": "application/json; charset=utf-8",
+                  "Authorization": f"Key {key}"},
+        method=method,
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode() or "{}")
+
+
+def existing_names(app_id, key, fetch=request):
+    names = set()
+    for offset in (0, 50, 100, 150):
+        q = urllib.parse.urlencode(
+            {"app_id": app_id, "limit": 50, "offset": offset, "kind": 1})
+        data = fetch("GET", f"{API}?{q}", key)
+        batch = data.get("notifications") or []
+        names.update(n.get("name") for n in batch if n.get("name"))
+        if len(batch) < 50:
+            break
+    return names
+
+
+def plan(now, app_id, key, dry_run=False, fetch=request, log=print):
+    slots = planned_slots(now)
+    if dry_run:
+        for when, unit, name in slots:
+            log(f"DRY-RUN would consider {name} at {when.isoformat()} unit {unit}")
+        return {"created": 0, "skipped": 0, "empty": 0}
+    existing = existing_names(app_id, key, fetch)  # raises -> create nothing
+    result = {"created": 0, "skipped": 0, "empty": 0}
+    for when, unit, name in slots:
+        if name in existing:
+            log(f"skip {name}: already in OneSignal")
+            result["skipped"] += 1
+            continue
+        try:
+            resp = fetch("POST", API, key, payload(app_id, when, unit, name))
+        except urllib.error.HTTPError as e:
+            log(f"error {name}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
+            raise
+        if resp.get("id"):
+            log(f"scheduled {name} for {when.isoformat()} id={resp['id']}")
+            result["created"] += 1
+        else:
+            # Nobody subscribed to this unit yet. Not recorded anywhere, so
+            # the next planner run retries; late subscribers still get it.
+            log(f"empty {name}: no subscribers for unit {unit} yet, will retry "
+                f"({str(resp.get('errors'))[:200]})")
+            result["empty"] += 1
+    return result
+
+
+if __name__ == "__main__":
+    dry = os.environ.get("DRY_RUN", "").lower() == "true"
+    now = datetime.now(PACIFIC)
+    if os.environ.get("NOW_ISO"):  # tests only
+        now = datetime.fromisoformat(os.environ["NOW_ISO"])
+    print(f"Planner run at {now.isoformat()} dry_run={dry}")
+    out = plan(now, os.environ["ONESIGNAL_APP_ID"],
+               os.environ.get("ONESIGNAL_REST_API_KEY", ""), dry)
+    print(out)
+    sys.exit(0)
