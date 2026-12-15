@@ -83,11 +83,7 @@ def filters(when, unit):
 
 
 def payload(app_id, when, unit, name):
-    if when.time() == time(12, 0):
-        text = f"Today is trash day for unit {unit}. Time to take out your bins!"
-    else:
-        text = (f"Trash reminder for unit {unit}. "
-                "Tap Done in the app when you finish.")
+    text = f"Unit {unit}, take out the trash. Tap Done when finished."
     return {
         "app_id": app_id,
         "name": name,
