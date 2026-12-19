@@ -4,7 +4,8 @@
 GitHub scheduled runs can start hours late or be dropped, so GitHub is only
 the planner here. It runs several times a day and asks OneSignal to hold each
 Monday America/Los_Angeles notifications (send_after, max 30 days ahead;
-we use 21): 12:00, then every 1.5 hours from 17:00 to 23:00, only for
+we use 21): every 1.5 hours from 17:00 to 23:00 (Soroush, Dec 19, 2026:
+no reminders before 5pm), only for
 that Monday's duty unit. OneSignal evaluates the tag audience at send
 time, so neighbors who subscribe after planning are still included, and
 a device that tapped Done in the app (tag trash_done_for = that Monday's
@@ -29,7 +30,7 @@ from zoneinfo import ZoneInfo
 PACIFIC = ZoneInfo("America/Los_Angeles")
 BASE_MONDAY = date(2026, 7, 6)  # unit 73
 ROTATION = ["73", "71", "73A", "71A"]
-SEND_TIMES = [time(12, 0), time(17, 0), time(18, 30), time(20, 0),
+SEND_TIMES = [time(17, 0), time(18, 30), time(20, 0),
               time(21, 30), time(23, 0)]
 HORIZON = timedelta(days=21)
 MIN_LEAD = timedelta(minutes=15)
@@ -108,17 +109,43 @@ def request(method, url, key, body=None):
         return json.loads(resp.read().decode() or "{}")
 
 
-def existing_names(app_id, key, fetch=request):
-    names = set()
+def existing_notifications(app_id, key, fetch=request):
+    items = []
     for offset in (0, 50, 100, 150):
         q = urllib.parse.urlencode(
             {"app_id": app_id, "limit": 50, "offset": offset, "kind": 1})
         data = fetch("GET", f"{API}?{q}", key)
         batch = data.get("notifications") or []
-        names.update(n.get("name") for n in batch if n.get("name"))
+        items.extend(batch)
         if len(batch) < 50:
             break
-    return names
+    return items
+
+
+def existing_names(app_id, key, fetch=request):
+    return {n.get("name") for n in existing_notifications(app_id, key, fetch)
+            if n.get("name")}
+
+
+def cancel_pre_5pm(app_id, key, items, fetch=request, log=print):
+    """Cancel already-scheduled noon slots from before the Dec 19, 2026
+    rule change (no reminders before 5pm). Names look like
+    woodward-trash-2026-12-21-1200-73."""
+    canceled = 0
+    for n in items:
+        name = n.get("name") or ""
+        if not (name.startswith("woodward-trash-") and "-1200-" in name):
+            continue
+        if n.get("canceled") or not n.get("id"):
+            continue
+        q = urllib.parse.urlencode({"app_id": app_id})
+        try:
+            fetch("DELETE", f"{API}/{n['id']}?{q}", key)
+            log(f"canceled pre-5pm slot {name}")
+            canceled += 1
+        except Exception as e:  # already sent/gone: nothing to cancel
+            log(f"could not cancel {name}: {e}")
+    return canceled
 
 
 def plan(now, app_id, key, dry_run=False, fetch=request, log=print):
@@ -127,7 +154,9 @@ def plan(now, app_id, key, dry_run=False, fetch=request, log=print):
         for when, unit, name in slots:
             log(f"DRY-RUN would consider {name} at {when.isoformat()} unit {unit}")
         return {"created": 0, "skipped": 0, "empty": 0}
-    existing = existing_names(app_id, key, fetch)  # raises -> create nothing
+    items = existing_notifications(app_id, key, fetch)  # raises -> create nothing
+    cancel_pre_5pm(app_id, key, items, fetch, log)
+    existing = {n.get("name") for n in items if n.get("name")}
     result = {"created": 0, "skipped": 0, "empty": 0}
     for when, unit, name in slots:
         if name in existing:
