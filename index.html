@@ -475,16 +475,17 @@
         --selector-gap: 7px;
       }
       #header-card {
-        display: grid;
-        grid-template-columns: auto 1fr;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
         align-items: center;
         column-gap: 11px;
-        text-align: left;
+        text-align: center;
       }
       #header-card .brand-icon { margin-bottom: 0; }
       #header-card h1 { margin: 0; }
       #header-card .plaque {
-        grid-column: 1 / -1;
+        flex: 1 1 100%;
         margin-top: clamp(7px, calc(var(--u) * 1.4), 12px);
         text-align: center;
         display: grid;
