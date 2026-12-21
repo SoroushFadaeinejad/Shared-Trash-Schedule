@@ -178,18 +178,6 @@ def plan(now, app_id, key, dry_run=False, fetch=request, log=print):
                 f"({str(resp.get('errors'))[:200]})")
             result["empty"] += 1
     return result
-") + len("# ICON-UPDATE-END")
-    text = text[:start].rstrip() + "\n" + text[end:].lstrip("\n")
-    text = text.replace("    _update_icon_once()\n", "")
-    open(me, "w").write(text)
-    _sp.run(["git", "config", "user.name", "trash-planner"], check=False)
-    _sp.run(["git", "config", "user.email", "actions@users.noreply.github.com"], check=False)
-    _sp.run(["git", "add", "apple-touch-icon.png", "icon-192.png", "icon-512.png",
-             ".github/scripts/trash_notifications.py"], check=True)
-    _sp.run(["git", "commit", "-m", "Upgrade trash app logo, original colors"], check=True)
-    _sp.run(["git", "push"], check=True)
-    print("icon updated and committed")
-# ICON-UPDATE-END
 
 if __name__ == "__main__":
     dry = os.environ.get("DRY_RUN", "").lower() == "true"
