@@ -84,14 +84,16 @@ def filters(when, unit):
 
 
 def payload(app_id, when, unit, name):
-    text = f"Unit {unit}, take out the trash. Tap Done when finished."
+    # No "Trash Day Reminder" heading (Soroush, Dec 21, 2026). iOS adds
+    # "from Trash Schedule" itself and that line cannot be removed, so the
+    # heading is the message and the body is just the Done instruction.
     return {
         "app_id": app_id,
         "name": name,
         "target_channel": "push",
         "filters": filters(when, unit),
-        "headings": {"en": "Trash Day Reminder"},
-        "contents": {"en": text},
+        "headings": {"en": f"Unit {unit}, take out the trash."},
+        "contents": {"en": "Tap Done when finished."},
         "url": APP_URL,
         "send_after": when.isoformat(),
     }
@@ -148,15 +150,50 @@ def cancel_pre_5pm(app_id, key, items, fetch=request, log=print):
     return canceled
 
 
+def cancel_old_title_future(app_id, key, items, slots, now,
+                            fetch=request, log=print):
+    """Cancel future-Monday slots created with the old "Trash Day Reminder"
+    heading so this run recreates them with the new heading. Today's slots
+    are left alone (tonight keeps the wording it was scheduled with).
+    Only cancels when OneSignal reports the old heading, so slots already
+    created with the new heading are never churned."""
+    planned = {name: when for when, unit, name in slots}
+    canceled_names = set()
+    for n in items:
+        name = n.get("name") or ""
+        when = planned.get(name)
+        if when is None or when.date() <= now.astimezone(PACIFIC).date():
+            continue
+        if n.get("canceled") or not n.get("id"):
+            continue
+        headings = n.get("headings") or {}
+        heading = headings.get("en") if isinstance(headings, dict) else headings
+        if heading != "Trash Day Reminder":
+            continue
+        q = urllib.parse.urlencode({"app_id": app_id})
+        try:
+            fetch("DELETE", f"{API}/{n['id']}?{q}", key)
+            log(f"canceled old-title future slot {name}")
+            canceled_names.add(name)
+        except Exception as e:  # already sent/gone: keep it, do not recreate
+            log(f"could not cancel {name}: {e}")
+    return canceled_names
+
+
 def plan(now, app_id, key, dry_run=False, fetch=request, log=print):
     slots = planned_slots(now)
     if dry_run:
         for when, unit, name in slots:
-            log(f"DRY-RUN would consider {name} at {when.isoformat()} unit {unit}")
+            p = payload(app_id, when, unit, name)
+            log(f"DRY-RUN would consider {name} at {when.isoformat()} "
+                f"unit {unit} heading={p['headings']['en']!r} "
+                f"body={p['contents']['en']!r}")
         return {"created": 0, "skipped": 0, "empty": 0}
     items = existing_notifications(app_id, key, fetch)  # raises -> create nothing
     cancel_pre_5pm(app_id, key, items, fetch, log)
-    existing = {n.get("name") for n in items if n.get("name")}
+    canceled = cancel_old_title_future(app_id, key, items, slots, now,
+                                       fetch, log)
+    existing = {n.get("name") for n in items if n.get("name")} - canceled
     result = {"created": 0, "skipped": 0, "empty": 0}
     for when, unit, name in slots:
         if name in existing:
