@@ -83,17 +83,27 @@ def filters(when, unit):
     ]
 
 
+def heading_for(unit):
+    return f"Unit {unit}, take out the trash, tap Done when finished."
+
+
+# OneSignal requires a contents body, and iOS renders heading and body in
+# different sizes/weights. Soroush (Dec 21, 2026) wants everything in one
+# sentence in one format, so the whole sentence is the heading and the body
+# is an invisible zero-width space. iOS still adds its own
+# "from Trash Schedule" line, which cannot be removed. Omitting the heading
+# instead would make OneSignal use the site name as the title.
+INVISIBLE_BODY = "\u200b"
+
+
 def payload(app_id, when, unit, name):
-    # No "Trash Day Reminder" heading (Soroush, Dec 21, 2026). iOS adds
-    # "from Trash Schedule" itself and that line cannot be removed, so the
-    # heading is the message and the body is just the Done instruction.
     return {
         "app_id": app_id,
         "name": name,
         "target_channel": "push",
         "filters": filters(when, unit),
-        "headings": {"en": f"Unit {unit}, take out the trash."},
-        "contents": {"en": "Tap Done when finished."},
+        "headings": {"en": heading_for(unit)},
+        "contents": {"en": INVISIBLE_BODY},
         "url": APP_URL,
         "send_after": when.isoformat(),
     }
@@ -150,30 +160,44 @@ def cancel_pre_5pm(app_id, key, items, fetch=request, log=print):
     return canceled
 
 
-def cancel_old_title_future(app_id, key, items, slots, now,
-                            fetch=request, log=print):
-    """Cancel future-Monday slots created with the old "Trash Day Reminder"
-    heading so this run recreates them with the new heading. Today's slots
+def _en_text(field):
+    if isinstance(field, dict):
+        return field.get("en")
+    return field
+
+
+def cancel_old_wording_future(app_id, key, items, slots, now,
+                              fetch=request, log=print):
+    """Cancel future-Monday slots created with older wording so this run
+    recreates them with the current one-sentence heading. Today's slots
     are left alone (tonight keeps the wording it was scheduled with).
-    Only cancels when OneSignal reports the old heading, so slots already
-    created with the new heading are never churned."""
-    planned = {name: when for when, unit, name in slots}
+    Only cancels on a recognized old heading/body, so slots already created
+    with the current wording (or with fields OneSignal does not report)
+    are never churned."""
+    planned = {name: (when, unit) for when, unit, name in slots}
     canceled_names = set()
     for n in items:
         name = n.get("name") or ""
-        when = planned.get(name)
-        if when is None or when.date() <= now.astimezone(PACIFIC).date():
+        slot = planned.get(name)
+        if slot is None:
+            continue
+        when, unit = slot
+        if when.date() <= now.astimezone(PACIFIC).date():
             continue
         if n.get("canceled") or not n.get("id"):
             continue
-        headings = n.get("headings") or {}
-        heading = headings.get("en") if isinstance(headings, dict) else headings
-        if heading != "Trash Day Reminder":
+        heading = _en_text(n.get("headings"))
+        body = _en_text(n.get("contents"))
+        old_heading = heading in ("Trash Day Reminder",
+                                  f"Unit {unit}, take out the trash.")
+        old_body = (heading == heading_for(unit)
+                    and body == "Tap Done when finished.")
+        if not (old_heading or old_body):
             continue
         q = urllib.parse.urlencode({"app_id": app_id})
         try:
             fetch("DELETE", f"{API}/{n['id']}?{q}", key)
-            log(f"canceled old-title future slot {name}")
+            log(f"canceled old-wording future slot {name}")
             canceled_names.add(name)
         except Exception as e:  # already sent/gone: keep it, do not recreate
             log(f"could not cancel {name}: {e}")
@@ -191,8 +215,8 @@ def plan(now, app_id, key, dry_run=False, fetch=request, log=print):
         return {"created": 0, "skipped": 0, "empty": 0}
     items = existing_notifications(app_id, key, fetch)  # raises -> create nothing
     cancel_pre_5pm(app_id, key, items, fetch, log)
-    canceled = cancel_old_title_future(app_id, key, items, slots, now,
-                                       fetch, log)
+    canceled = cancel_old_wording_future(app_id, key, items, slots, now,
+                                         fetch, log)
     existing = {n.get("name") for n in items if n.get("name")} - canceled
     result = {"created": 0, "skipped": 0, "empty": 0}
     for when, unit, name in slots:
@@ -200,11 +224,21 @@ def plan(now, app_id, key, dry_run=False, fetch=request, log=print):
             log(f"skip {name}: already in OneSignal")
             result["skipped"] += 1
             continue
+        body = payload(app_id, when, unit, name)
         try:
-            resp = fetch("POST", API, key, payload(app_id, when, unit, name))
+            resp = fetch("POST", API, key, body)
         except urllib.error.HTTPError as e:
-            log(f"error {name}: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
-            raise
+            detail = e.read().decode(errors="replace")[:300]
+            # If OneSignal ever rejects the invisible body, fall back to a
+            # lone "." body rather than failing the whole planner run.
+            log(f"retry {name} with '.' body after HTTP {e.code}: {detail}")
+            body = dict(body, contents={"en": "."})
+            try:
+                resp = fetch("POST", API, key, body)
+            except urllib.error.HTTPError as e2:
+                log(f"error {name}: HTTP {e2.code} "
+                    f"{e2.read().decode(errors='replace')[:300]}")
+                raise
         if resp.get("id"):
             log(f"scheduled {name} for {when.isoformat()} id={resp['id']}")
             result["created"] += 1
